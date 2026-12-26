@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.kgma74.relaix.connect.ConnectionState
 import io.github.kgma74.relaix.ui.components.ListCard
 import io.github.kgma74.relaix.ui.components.PageHeader
 import io.github.kgma74.relaix.ui.components.RowDivider
@@ -61,10 +65,15 @@ fun DeviceScreen(
 ) {
     val deviceId by viewModel.deviceId.collectAsStateWithLifecycle()
     val endpoint by viewModel.endpoint.collectAsStateWithLifecycle()
+    val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val connected = connection is ConnectionState.Connected
     val status = LocalStatusColors.current
     val context = LocalContext.current
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     var confirming by remember { mutableStateOf(false) }
+    // Leaving waits for the server to close the stream (a few seconds at
+    // most); until the screen swaps, the button says it is under way.
+    var forgetting by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -133,6 +142,12 @@ fun DeviceScreen(
                         value = endpoint?.let { "${it.host}:${it.port}" + if (it.useTls) " · TLS" else "" } ?: "—",
                         monospace = true,
                     )
+                    RowDivider(Modifier.padding(start = 16.dp))
+                    DetailRow(
+                        label = "Version de l'application",
+                        value = viewModel.appVersion.ifBlank { "—" },
+                        monospace = true,
+                    )
                 }
             }
         }
@@ -145,20 +160,31 @@ fun DeviceScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Oublier cet enrôlement", style = MaterialTheme.typography.titleSmall)
+                    // What forget() does: connected, the phone sends Leave and the
+                    // server deletes its record; offline, only this phone forgets.
                     Text(
-                        "Supprime le jeton de ce téléphone et arrête le service. Le serveur " +
-                            "garde sa fiche : pour rejoindre la flotte, il faudra un nouveau QR code.",
+                        "Efface le jeton de ce téléphone et arrête le service. Connecté, il quitte " +
+                            "aussi la flotte et disparaît du dashboard ; hors ligne, retirez-le du " +
+                            "dashboard à la main. Pour revenir, il faudra un nouveau QR code.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedButton(shape = MaterialTheme.shapes.small,
                         onClick = { confirming = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !forgetting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = status.bad),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, soft(status.bad, 0.5f)),
+                        border = BorderStroke(1.dp, soft(status.bad, 0.5f)),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Oublier", modifier = Modifier.padding(start = 8.dp))
+                        if (forgetting) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = status.bad)
+                            Text("Départ de la flotte…", modifier = Modifier.padding(start = 8.dp))
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Oublier", modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
             }
@@ -173,14 +199,21 @@ fun DeviceScreen(
             title = { Text("Oublier cet enrôlement ?") },
             text = {
                 Text(
-                    "Le jeton sera supprimé de ce téléphone. Pour le réenrôler, il faudra " +
-                        "un nouveau code depuis le dashboard.",
+                    if (connected) {
+                        "Ce téléphone quitte la flotte : la passerelle supprime sa fiche et le jeton " +
+                            "est effacé ici. Pour le réenrôler, il faudra un nouveau QR code."
+                    } else {
+                        "Le téléphone est hors ligne : le jeton sera effacé ici, mais sa fiche " +
+                            "restera dans le dashboard, à supprimer à la main. Pour le réenrôler, " +
+                            "il faudra un nouveau QR code."
+                    },
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirming = false
+                        forgetting = true
                         viewModel.forget()
                     },
                 ) { Text("Oublier", color = status.bad) }
