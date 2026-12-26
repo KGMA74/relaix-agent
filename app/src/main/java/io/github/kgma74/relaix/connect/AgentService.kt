@@ -115,7 +115,7 @@ class AgentService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Relaix")
             .setContentText(text)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_relaix)
             .setContentIntent(openApp)
             .setOngoing(true)
             .build()

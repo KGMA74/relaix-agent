@@ -31,21 +31,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.kgma74.relaix.ui.theme.PlexMono
 import io.github.kgma74.relaix.ui.theme.soft
 
 /**
- * The Relaix mark: a speech bubble on an indigo tile — the same drawing as the
- * dashboard's favicon, so the phone and the console carry one identity.
+ * The Relaix mark: a relay — two stations and the hop between them — in paper
+ * on an ink tile. The same drawing as the dashboard's favicon
+ * (server/ui/public/favicon.svg), so the phone and the console carry one
+ * identity. Square like the favicon: the tile is a stamp, not an app icon.
  */
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
@@ -53,20 +59,38 @@ fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
     val ink = MaterialTheme.colorScheme.onPrimary
     Canvas(modifier = modifier.size(size)) {
         val u = this.size.width / 32f
-        drawRoundRect(color = tile, cornerRadius = CornerRadius(7f * u, 7f * u))
-        // M8 10h16v10H14l-4 4v-4H8z
-        val bubble = Path().apply {
-            moveTo(8f * u, 10f * u)
-            lineTo(24f * u, 10f * u)
-            lineTo(24f * u, 20f * u)
-            lineTo(14f * u, 20f * u)
-            lineTo(10f * u, 24f * u)
-            lineTo(10f * u, 20f * u)
-            lineTo(8f * u, 20f * u)
-            close()
+        drawRect(color = tile)
+        // M7 24V12 M25 24V8 M7 12l9 6 9-10
+        val relay = Path().apply {
+            moveTo(7f * u, 24f * u)
+            lineTo(7f * u, 12f * u)
+            moveTo(25f * u, 24f * u)
+            lineTo(25f * u, 8f * u)
+            moveTo(7f * u, 12f * u)
+            lineTo(16f * u, 18f * u)
+            lineTo(25f * u, 8f * u)
         }
-        drawPath(bubble, color = ink, style = Stroke(width = 2.2f * u, join = StrokeJoin.Round))
+        drawPath(
+            relay,
+            color = ink,
+            style = Stroke(width = 2.4f * u, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+        )
     }
+}
+
+/**
+ * The name as the dashboard writes it: lowercase, in mono, beside the mark.
+ */
+@Composable
+fun Wordmark(
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+) {
+    Text(
+        "relaix",
+        modifier = modifier,
+        style = style.copy(fontFamily = PlexMono, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
+    )
 }
 
 /**

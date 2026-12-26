@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kgma74.relaix.ui.components.BrandMark
 import io.github.kgma74.relaix.ui.components.FormSheet
 import io.github.kgma74.relaix.ui.components.SectionCard
+import io.github.kgma74.relaix.ui.components.Wordmark
 import io.github.kgma74.relaix.ui.theme.PlexMono
 import io.github.kgma74.relaix.ui.theme.LocalStatusColors
 import io.github.kgma74.relaix.ui.theme.soft
@@ -105,7 +106,7 @@ fun EnrollmentScreen(
         ) {
             BrandMark(size = 64.dp)
             Spacer(Modifier.height(8.dp))
-            Text("Relaix", style = MaterialTheme.typography.headlineMedium)
+            Wordmark(style = MaterialTheme.typography.headlineMedium)
             Text(
                 "Ce téléphone ne fait pas encore partie d'une flotte. Dans le dashboard, " +
                     "ouvrez Appareils → Ajouter un téléphone, puis scannez le QR code.",

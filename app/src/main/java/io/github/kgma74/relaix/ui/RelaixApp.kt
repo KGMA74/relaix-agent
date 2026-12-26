@@ -45,6 +45,7 @@ import io.github.kgma74.relaix.connect.AgentService
 import io.github.kgma74.relaix.connect.ConnectionState
 import io.github.kgma74.relaix.ui.components.BrandMark
 import io.github.kgma74.relaix.ui.components.StatusDot
+import io.github.kgma74.relaix.ui.components.Wordmark
 import io.github.kgma74.relaix.ui.enroll.EnrollmentScreen
 import io.github.kgma74.relaix.ui.enroll.EnrollmentViewModel
 import io.github.kgma74.relaix.ui.pin.PinScreen
@@ -135,7 +136,7 @@ private fun EnrolledApp(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         BrandMark(size = 28.dp)
-                        Text("Relaix", style = MaterialTheme.typography.titleMedium)
+                        Wordmark()
                     }
                 },
                 actions = {
