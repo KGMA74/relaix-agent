@@ -1,7 +1,14 @@
 package io.github.kgma74.relaix.ui.status
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -11,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +29,7 @@ import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NetworkCell
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.FilledTonalButton
@@ -37,15 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.content.Intent
-import android.net.Uri
 import io.github.kgma74.relaix.config.ServerEndpoint
-import io.github.kgma74.relaix.update.Update
 import io.github.kgma74.relaix.update.UpdateChecker
 import io.github.kgma74.relaix.connect.ConnectionState
 import io.github.kgma74.relaix.ui.components.ListCard
@@ -81,6 +89,8 @@ fun OverviewScreen(
     val context = LocalContext.current
     val status = LocalStatusColors.current
 
+    val update by viewModel.update.collectAsStateWithLifecycle()
+
     var smsGranted by remember { mutableStateOf(granted(context, Manifest.permission.SEND_SMS)) }
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -88,7 +98,8 @@ fun OverviewScreen(
 
     // Signal, network type and the per-SIM inventory are all behind
     // READ_PHONE_STATE. Without it they read as 0 and blank — not because the
-    // phone has no signal, but because it is not allowed to say.
+    // phone has no signal, but because it is not allowed to say — and the
+    // scheduler sets aside a phone that reports no signal.
     var phoneGranted by remember { mutableStateOf(granted(context, Manifest.permission.READ_PHONE_STATE)) }
     val phoneLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -100,13 +111,22 @@ fun OverviewScreen(
     val ussdLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { ussdGranted = it }
-    // A newer release of the app, asked of GitHub once per visit.
-    var update by remember { mutableStateOf<Update?>(null) }
-    LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
     var receiveGranted by remember { mutableStateOf(granted(context, Manifest.permission.RECEIVE_SMS)) }
     val receiveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { receiveGranted = it }
+
+    // The service's notification is a runtime permission since API 33.
+    // Denied, the service still runs, silently: nothing on the phone then says
+    // that it is connected, which is what the notification is for.
+    var notificationsGranted by remember { mutableStateOf(notificationsAllowed(context)) }
+    val notificationsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { notificationsGranted = it }
+
+    // Doze leaves a foreground service alone, but aggressive OEM battery
+    // managers do not: exempting the app is what keeps the stream up for days.
+    var batteryExempt by remember { mutableStateOf(ignoresBatteryOptimizations(context)) }
 
     // Re-read on every health tick: a permission granted (or revoked) from
     // system settings never comes back through the launchers above.
@@ -115,11 +135,16 @@ fun OverviewScreen(
         phoneGranted = granted(context, Manifest.permission.READ_PHONE_STATE)
         ussdGranted = granted(context, Manifest.permission.CALL_PHONE)
         receiveGranted = granted(context, Manifest.permission.RECEIVE_SMS)
+        notificationsGranted = notificationsAllowed(context)
+        batteryExempt = ignoresBatteryOptimizations(context)
     }
 
     val h = health
     val connected = connection is ConnectionState.Connected
     val checks = buildList {
+        // What the scheduler checks before handing this phone a job
+        // (hub.go: SIM ready, SMS permission, signal above zero), plus the
+        // stream it all comes down.
         add(
             Check(
                 title = "Connexion au serveur",
@@ -140,41 +165,9 @@ fun OverviewScreen(
             Check(
                 title = "État du téléphone",
                 ok = phoneGranted,
-                detail = if (phoneGranted) "Signal et SIM lisibles" else "Nécessaire pour lire le signal et les SIM",
+                detail = if (phoneGranted) "Signal et SIM lisibles" else "Sans elle, le signal se lit 0 et le serveur écarte ce téléphone",
                 actionLabel = "Autoriser",
                 onAction = { phoneLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
-            ),
-        )
-        add(
-            Check(
-                title = "Codes USSD",
-                ok = ussdGranted,
-                detail = if (ussdGranted) "Le serveur peut lancer *144# & co." else "Facultatif : pour exécuter des codes USSD",
-                actionLabel = "Autoriser",
-                onAction = { ussdLauncher.launch(Manifest.permission.CALL_PHONE) },
-            ),
-        )
-        add(
-            Check(
-                title = "SMS reçus",
-                ok = receiveGranted,
-                detail = if (receiveGranted) "Transmis selon les règles" else "Facultatif : pour transmettre des SMS reçus",
-                actionLabel = "Autoriser",
-                onAction = { receiveLauncher.launch(Manifest.permission.RECEIVE_SMS) },
-            ),
-        )
-        val u = update
-        add(
-            Check(
-                title = "Application",
-                ok = u == null,
-                detail = if (u == null) {
-                    "Version ${UpdateChecker.current(context)}"
-                } else {
-                    "Version ${u.version} disponible (vous avez ${UpdateChecker.current(context)})"
-                },
-                actionLabel = "Télécharger",
-                onAction = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u?.downloadUrl ?: UpdateChecker.RELEASES))) },
             ),
         )
         if (h != null) {
@@ -194,8 +187,68 @@ fun OverviewScreen(
                 )
             }
         }
+
+        // Optional: shown so they can be fixed from here, never counted
+        // against "ready" — the phone sends SMS without any of them.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(
+                Check(
+                    title = "Notification du service",
+                    ok = notificationsGranted,
+                    detail = if (notificationsGranted) "L'état de la connexion reste visible" else "Recommandé : sans elle, le service tourne sans rien afficher",
+                    required = false,
+                    actionLabel = "Autoriser",
+                    onAction = { notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                ),
+            )
+        }
+        add(
+            Check(
+                title = "Optimisation de la batterie",
+                ok = batteryExempt,
+                detail = if (batteryExempt) "Exemptée : le service n'est pas mis en veille" else "Recommandé : certains fabricants coupent le service sinon",
+                required = false,
+                actionLabel = "Régler",
+                onAction = { openBatteryOptimizationSettings(context) },
+            ),
+        )
+        add(
+            Check(
+                title = "Codes USSD",
+                ok = ussdGranted,
+                detail = if (ussdGranted) "Le serveur peut lancer *144# & co." else "Pour exécuter des codes USSD",
+                required = false,
+                actionLabel = "Autoriser",
+                onAction = { ussdLauncher.launch(Manifest.permission.CALL_PHONE) },
+            ),
+        )
+        add(
+            Check(
+                title = "SMS reçus",
+                ok = receiveGranted,
+                detail = if (receiveGranted) "Transmis selon les règles" else "Pour transmettre des SMS reçus",
+                required = false,
+                actionLabel = "Autoriser",
+                onAction = { receiveLauncher.launch(Manifest.permission.RECEIVE_SMS) },
+            ),
+        )
+        val u = update
+        add(
+            Check(
+                title = "Application",
+                ok = u == null,
+                detail = if (u == null) {
+                    "Version ${viewModel.appVersion}"
+                } else {
+                    "Version ${u.version} disponible (vous avez ${viewModel.appVersion})"
+                },
+                required = false,
+                actionLabel = "Télécharger",
+                onAction = { openUrl(context, u?.downloadUrl ?: UpdateChecker.RELEASES) },
+            ),
+        )
     }
-    val ready = checks.all { it.ok }
+    val ready = checks.filter { it.required }.all { it.ok }
 
     LazyColumn(
         modifier = modifier
@@ -272,6 +325,8 @@ private data class Check(
     val title: String,
     val ok: Boolean,
     val detail: String,
+    /** False for what the phone sends SMS without: listed, never counted against "ready". */
+    val required: Boolean = true,
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
 )
@@ -358,51 +413,91 @@ private fun ConnectionHero(state: ConnectionState, endpoint: ServerEndpoint?, re
 @Composable
 private fun Checklist(checks: List<Check>) {
     val status = LocalStatusColors.current
-    val done = checks.count { it.ok }
+    val (required, optional) = checks.partition { it.required }
+    val done = required.count { it.ok }
     ListCard(
         title = "Prêt à envoyer",
         trailing = {
             StatusChip(
-                "$done / ${checks.size}",
-                if (done == checks.size) status.ok else status.waiting,
+                "$done / ${required.size}",
+                if (done == required.size) status.ok else status.waiting,
             )
         },
     ) {
         Column {
-            checks.forEachIndexed { index, check ->
+            required.forEachIndexed { index, check ->
                 if (index > 0) RowDivider(Modifier.padding(start = 56.dp))
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val tint = if (check.ok) status.ok else status.bad
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .background(soft(tint, 0.18f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (check.ok) Icons.Default.Check else Icons.Default.Close,
-                            contentDescription = if (check.ok) "OK" else "À corriger",
-                            tint = tint,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(check.title, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            check.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (!check.ok && check.actionLabel != null && check.onAction != null) {
-                        FilledTonalButton(shape = MaterialTheme.shapes.small, onClick = check.onAction) { Text(check.actionLabel) }
-                    }
+                CheckRow(check)
+            }
+            if (optional.isNotEmpty()) {
+                RowDivider()
+                Text(
+                    "FACULTATIF",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        .semantics { heading() },
+                )
+                optional.forEachIndexed { index, check ->
+                    if (index > 0) RowDivider(Modifier.padding(start = 56.dp))
+                    CheckRow(check)
                 }
             }
+        }
+    }
+}
+
+/**
+ * One line of the checklist: a tick, a cross, or — for an optional line not
+ * met — a quiet dash, since red is kept for what stops the phone working.
+ */
+@Composable
+private fun CheckRow(check: Check) {
+    val status = LocalStatusColors.current
+    val tint = when {
+        check.ok -> status.ok
+        check.required -> status.bad
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .background(soft(tint, 0.18f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                when {
+                    check.ok -> Icons.Default.Check
+                    check.required -> Icons.Default.Close
+                    else -> Icons.Default.Remove
+                },
+                contentDescription = when {
+                    check.ok -> "OK"
+                    check.required -> "À corriger"
+                    else -> "Pas encore fait"
+                },
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(check.title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                check.detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!check.ok && check.actionLabel != null && check.onAction != null) {
+            FilledTonalButton(shape = MaterialTheme.shapes.small, onClick = check.onAction) { Text(check.actionLabel) }
         }
     }
 }
@@ -461,8 +556,38 @@ private fun SimList(sims: List<Device.SimInfo>, health: List<Device.SimHealth>) 
     }
 }
 
-private fun granted(context: android.content.Context, permission: String): Boolean =
+private fun granted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/** Below API 33 the notification needs no permission: allowed unless switched off in settings. */
+private fun notificationsAllowed(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        granted(context, Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+        true
+    }
+
+private fun ignoresBatteryOptimizations(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+/**
+ * Android's list of apps under battery optimisation, where the user picks
+ * Relaix and "Ne pas optimiser". The direct one-tap prompt would need the
+ * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission; the list needs none.
+ */
+private fun openBatteryOptimizationSettings(context: Context) {
+    val opened = runCatching {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+    if (opened.isFailure) {
+        Toast.makeText(context, "Ouvrez Paramètres › Batterie › Relaix", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
 
 /**
  * Charging changes the meaning of a low battery entirely, which is why the
