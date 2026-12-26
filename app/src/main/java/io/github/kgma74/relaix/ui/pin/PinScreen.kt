@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kgma74.relaix.automation.AutomationRules
 import io.github.kgma74.relaix.pin.PinApproval
@@ -62,6 +62,7 @@ import io.github.kgma74.relaix.ui.components.PageHeader
 import io.github.kgma74.relaix.ui.components.RowDivider
 import io.github.kgma74.relaix.ui.components.SectionCard
 import io.github.kgma74.relaix.ui.components.SheetSection
+import io.github.kgma74.relaix.ui.theme.LocalStatusColors
 import io.github.kgma74.relaix.ui.theme.PlexMono
 import io.github.kgma74.relaix.ui.theme.soft
 import smsgateway.v1.Device
@@ -81,10 +82,16 @@ fun PinScreen(
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val menus by viewModel.ussdMenus.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val status = LocalStatusColors.current
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-    val secure = keyguard.isDeviceSecure
-
-    LaunchedEffect(Unit) { viewModel.refreshSims() }
+    // Read again on every return to the screen: the lock is set in system
+    // settings (the button below goes there), and the SIMs can change too.
+    var secure by remember { mutableStateOf(keyguard.isDeviceSecure) }
+    LifecycleResumeEffect(Unit) {
+        secure = keyguard.isDeviceSecure
+        viewModel.refreshSims()
+        onPauseOrDispose { }
+    }
 
     // An action waiting for the screen lock to be confirmed.
     var afterUnlock by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -116,12 +123,24 @@ fun PinScreen(
         }
         if (!secure) {
             item {
-                SectionCard {
-                    Text(
-                        "Définissez d'abord un verrouillage d'écran (code, schéma ou empreinte) : il protège le coffre.",
+                SectionCard(color = soft(status.waiting, 0.10f), borderColor = soft(status.waiting, 0.35f)) {
+                    Column(
                         modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Verrouillage d'écran requis", style = MaterialTheme.typography.titleSmall, color = status.waiting)
+                        Text(
+                            "Définissez d'abord un verrouillage d'écran (code, schéma ou empreinte) : " +
+                                "chaque modification du coffre le demande.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            shape = MaterialTheme.shapes.small,
+                            onClick = { openSecuritySettings(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Ouvrir les réglages de sécurité") }
+                    }
                 }
             }
         }
@@ -129,7 +148,15 @@ fun PinScreen(
         item {
             ListCard(title = "PIN des SIM") {
                 Column {
-                    if (sims.isEmpty()) Text("Aucune SIM lisible.", modifier = Modifier.padding(16.dp))
+                    if (sims.isEmpty()) {
+                        Text(
+                            "Aucune SIM lisible. Sans la permission « État du téléphone » (onglet État), " +
+                                "les SIM ne sont pas listées.",
+                            modifier = Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     sims.forEachIndexed { i, sim ->
                         if (i > 0) RowDivider(Modifier.padding(start = 16.dp))
                         Row(
@@ -138,7 +165,7 @@ fun PinScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("SIM ${sim.slotIndex + 1} · ${sim.carrier.ifBlank { sim.displayName }}", style = MaterialTheme.typography.bodyMedium)
+                                Text(simTitle(sim), style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     if (sim.subscriptionId in configured) "PIN enregistré" else "Aucun PIN",
                                     style = MaterialTheme.typography.bodySmall,
@@ -149,7 +176,7 @@ fun PinScreen(
                                 Text(if (sim.subscriptionId in configured) "Changer" else "Définir")
                             }
                             if (sim.subscriptionId in configured) {
-                                TextButton(onClick = { guarded { viewModel.clearPin(sim.subscriptionId) } }) { Text("Effacer") }
+                                TextButton(enabled = secure, onClick = { guarded { viewModel.clearPin(sim.subscriptionId) } }) { Text("Effacer") }
                             }
                         }
                     }
@@ -168,9 +195,9 @@ fun PinScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(p.template, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                    Text(p.template, fontFamily = PlexMono, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "« ${p.automation} » · ${if (p.subscriptionId == 0) "toute SIM" else "SIM ${p.subscriptionId}"}",
+                                        "« ${p.automation} » · ${simScope(p.subscriptionId, sims)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -200,10 +227,10 @@ fun PinScreen(
                         if (i > 0) RowDivider(Modifier.padding(start = 16.dp))
                         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(a.template, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
-                                Text(caps(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(a.template, fontFamily = PlexMono, style = MaterialTheme.typography.bodyMedium)
+                                Text(caps(a, sims), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { guarded { viewModel.revoke(a) } }) { Text("Retirer") }
+                            TextButton(enabled = secure, onClick = { guarded { viewModel.revoke(a) } }) { Text("Retirer") }
                         }
                     }
                 }
@@ -249,7 +276,7 @@ fun PinScreen(
     pinFor?.let { sim ->
         val info = sims.firstOrNull { it.subscriptionId == sim }
         PinSheet(
-            simLabel = info?.let { "SIM ${it.slotIndex + 1} · ${it.carrier.ifBlank { it.displayName }}" } ?: "SIM $sim",
+            simLabel = info?.let(::simTitle) ?: simScope(sim, sims),
             replacing = sim in configured,
             onDismiss = { pinFor = null },
             onSave = { pin ->
@@ -272,12 +299,39 @@ fun PinScreen(
     }
 }
 
-private fun caps(a: PinApproval): String = buildList {
-    add(if (a.subscriptionId == 0) "toute SIM" else "SIM ${a.subscriptionId}")
+/** "SIM 1 · Orange": the slot, as on the overview, then the carrier if the SIM names one. */
+private fun simTitle(sim: Device.SimInfo): String {
+    val name = sim.carrier.ifBlank { sim.displayName }
+    return if (name.isBlank()) "SIM ${sim.slotIndex + 1}" else "SIM ${sim.slotIndex + 1} · $name"
+}
+
+/**
+ * Which SIM an approval or a request covers, by slot. Approvals are keyed by
+ * subscription id, which Android numbers on its own (3, 4… after a swap),
+ * so "SIM 3" printed from the id named a slot the phone does not have.
+ */
+private fun simScope(subscriptionId: Int, sims: List<Device.SimInfo>): String {
+    if (subscriptionId == 0) return "toute SIM"
+    val sim = sims.firstOrNull { it.subscriptionId == subscriptionId }
+    return if (sim != null) "SIM ${sim.slotIndex + 1}" else "SIM absente (n° $subscriptionId)"
+}
+
+private fun caps(a: PinApproval, sims: List<Device.SimInfo>): String = buildList {
+    add(simScope(a.subscriptionId, sims))
     a.maxAmount?.let { add("≤ ${it.toLong()} par opération") }
     add("${a.maxPerDay}/jour")
     a.maxTotalPerDay?.let { add("≤ ${it.toLong()} par jour") }
 }.joinToString(" · ")
+
+/** Android's security settings, where the screen lock is set. */
+private fun openSecuritySettings(context: Context) {
+    val started = runCatching {
+        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    started.onFailure {
+        Toast.makeText(context, "Ouvrez Paramètres › Sécurité", Toast.LENGTH_LONG).show()
+    }
+}
 
 /**
  * Into Android's accessibility list, where this app's switch lives.
@@ -440,12 +494,12 @@ private fun ApproveSheet(
                     FilterChip(
                         selected = sim == s.subscriptionId,
                         onClick = { sim = s.subscriptionId },
-                        label = { Text("SIM ${s.slotIndex + 1} · ${s.carrier.ifBlank { s.displayName }}") },
+                        label = { Text(simTitle(s)) },
                     )
                 }
                 // An automation's SIM that is not in the phone right now.
                 if (sim != 0 && sims.none { it.subscriptionId == sim }) {
-                    FilterChip(selected = true, onClick = {}, label = { Text("SIM $sim") })
+                    FilterChip(selected = true, onClick = {}, label = { Text(simScope(sim, sims)) })
                 }
             }
         }
