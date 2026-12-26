@@ -26,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +45,7 @@ import io.github.kgma74.relaix.ui.components.StatusChip
 import io.github.kgma74.relaix.ui.theme.PlexMono
 import io.github.kgma74.relaix.ui.theme.LocalStatusColors
 import io.github.kgma74.relaix.ui.theme.soft
+import smsgateway.v1.Device
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,6 +77,7 @@ fun JobsScreen(
 ) {
     // Not delegated: null (the ledger has not answered yet) has to smart-cast.
     val jobs = viewModel.recentJobs.collectAsStateWithLifecycle().value
+    val sims by viewModel.sims.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf(JobFilter.All) }
 
     val shown = jobs.orEmpty().filter { filter.accepts(it.status) }
@@ -150,7 +154,7 @@ fun JobsScreen(
                     Column {
                         shown.forEachIndexed { i, job ->
                             if (i > 0) RowDivider()
-                            JobRow(job)
+                            JobRow(job, sims)
                         }
                     }
                 }
@@ -171,7 +175,8 @@ private fun Summary(total: Int, failed: Int) {
             label = "Envois récents",
             value = "$total",
             icon = Icons.AutoMirrored.Filled.Message,
-            hint = "les 50 derniers",
+            // The ledger shows at most 50: say so only once it is the cap.
+            hint = if (total >= RECENT_LIMIT) "les $RECENT_LIMIT derniers" else null,
             modifier = Modifier.weight(1f),
         )
         StatTile(
@@ -184,25 +189,33 @@ private fun Summary(total: Int, failed: Int) {
     }
 }
 
+private const val RECENT_LIMIT = 50
+
 @Composable
-private fun JobRow(job: JobRecord) {
+private fun JobRow(job: JobRecord, sims: List<Device.SimInfo>) {
     val status = LocalStatusColors.current
     val colour = colourFor(job.status, status.ok, status.waiting, status.bad)
 
     run {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            // One TalkBack stop per message: recipient, state, time, parts.
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .semantics(mergeDescendants = true) {},
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     job.recipient,
                     style = MaterialTheme.typography.titleSmall,
                     fontFamily = PlexMono,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 StatusChip(labelFor(job.status), colour)
             }
@@ -220,7 +233,7 @@ private fun JobRow(job: JobRecord) {
                     // Parts are what the carrier bills, so they belong next to
                     // the outcome rather than hidden in a detail view.
                     job.partsSent.takeIf { it > 0 }?.let { "$it part" + if (it > 1) "s" else "" },
-                    job.subscriptionId.takeIf { it > 0 }?.let { "SIM $it" },
+                    job.subscriptionId.takeIf { it > 0 }?.let { id -> simSlot(id, sims) },
                 ).joinToString(" · ")
                 if (meta.isNotEmpty()) {
                     Text(
@@ -258,6 +271,19 @@ private fun JobRow(job: JobRecord) {
             }
         }
     }
+}
+
+/**
+ * The slot the job went out on, as the overview names it. The ledger keeps
+ * the subscription id, which Android numbers on its own and which is not a
+ * slot: subscription 3 is often SIM 1.
+ */
+private fun simSlot(subscriptionId: Int, sims: List<Device.SimInfo>): String? {
+    // No inventory (not read yet, or no READ_PHONE_STATE): say nothing
+    // rather than call every SIM removed.
+    if (sims.isEmpty()) return null
+    val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: return "SIM retirée"
+    return "SIM ${sim.slotIndex + 1}"
 }
 
 private fun colourFor(state: JobState, ok: Color, waiting: Color, bad: Color): Color =
