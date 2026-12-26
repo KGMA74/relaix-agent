@@ -6,21 +6,21 @@ those nodes.
 
 ## Status
 
-**Scaffold only — this app sends nothing yet.**
-
-What is here today is the stock Compose project: one activity saying hello. No enrollment, no
-gRPC, no SMS. The control plane it will talk to is already functional end to end
-([relaix-server](https://github.com/KGMA74/relaix-server)), which is precisely why the agent
-is now the work in progress — there is finally a real server to test each piece against.
+In use, released from this repository (`make release`, see `scripts/release.sh`). The app
+enrolls by QR code, holds the `Connect` stream in a foreground service, sends SMS from a
+chosen SIM, runs USSD codes (menus answered through an accessibility service), forwards
+received SMS, runs the automations the dashboard defines, and keeps the SIMs' PINs in an
+on-device vault the gateway never reads. The UI is French, in the dashboard's look
+(paper and ink, IBM Plex): État, Envois, Règles, Coffre, Appareil.
 
 Implementation lands one atomic commit at a time; the git history is the record of what
-exists so far.
+exists.
 
 ```sh
 ./gradlew assembleDebug
 ```
 
-## What this will do
+## How it works
 
 A phone sits behind carrier NAT and can never be reached from the internet, so the agent
 dials out and holds a gRPC bidirectional stream open for its entire uptime. The server pushes
