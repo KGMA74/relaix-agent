@@ -92,12 +92,15 @@ class RulesViewModel @Inject constructor(
     // draft is untouched replaces it; once edited, the operator's draft wins
     // until they save or leave.
     private var baseVersion = -1L
-    private var dirty = false
+    private val _dirty = MutableStateFlow(false)
+
+    /** Edited since the last copy from the server: what the save bar warns about. */
+    val dirty: StateFlow<Boolean> = _dirty.asStateFlow()
 
     init {
         viewModelScope.launch {
             stored.collect { p ->
-                if (p != null && p.version != baseVersion && !dirty) {
+                if (p != null && p.version != baseVersion && !_dirty.value) {
                     baseVersion = p.version
                     _draft.value = p.toDraft()
                 }
@@ -106,7 +109,7 @@ class RulesViewModel @Inject constructor(
     }
 
     fun edit(transform: (PolicyDraft) -> PolicyDraft) {
-        dirty = true
+        _dirty.value = true
         _save.value = SaveState.Idle
         _draft.update(transform)
     }
@@ -132,10 +135,10 @@ class RulesViewModel @Inject constructor(
                 _save.value = SaveState.Failed(
                     "La passerelle n'a pas confirmé. Si elle a refusé les règles, elle a renvoyé celles en vigueur.",
                 )
-                dirty = false
+                _dirty.value = false
                 return@launch
             }
-            dirty = false
+            _dirty.value = false
             baseVersion = echoed.version
             _draft.value = echoed.toDraft()
             _save.value = SaveState.Saved(echoed.version)

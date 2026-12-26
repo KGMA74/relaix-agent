@@ -3,6 +3,7 @@ package io.github.kgma74.relaix.ui.rules
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,8 +51,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,7 +80,16 @@ import io.github.kgma74.relaix.ui.theme.LocalStatusColors
 import io.github.kgma74.relaix.ui.theme.soft
 import java.util.Locale
 
-private val DAYS = listOf(1 to "L", 2 to "M", 3 to "M", 4 to "J", 5 to "V", 6 to "S", 7 to "D")
+/** ISO day number, the letter on the toggle, and the name TalkBack reads: two days are "M". */
+private val DAYS = listOf(
+    Triple(1, "L", "lundi"),
+    Triple(2, "M", "mardi"),
+    Triple(3, "M", "mercredi"),
+    Triple(4, "J", "jeudi"),
+    Triple(5, "V", "vendredi"),
+    Triple(6, "S", "samedi"),
+    Triple(7, "D", "dimanche"),
+)
 private val FRENCH = Locale.FRENCH
 
 private fun countryName(code: String): String =
@@ -91,8 +111,13 @@ fun RulesScreen(
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val save by viewModel.save.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val dirty by viewModel.dirty.collectAsStateWithLifecycle()
     val status = LocalStatusColors.current
     val connected = connection is ConnectionState.Connected
+    // Rules are replaced whole, inbound forwarding and automations included.
+    // Saved before the server's copy has arrived, the empty draft would wipe
+    // what the dashboard set up, so there is nothing to save until it has.
+    val received = stored != null
 
     val invalid = patternError(draft.accept.pattern) != null || draft.limits.inverted ||
         draft.sims.values.any { patternError(it.accept.pattern) != null || it.limits.inverted }
@@ -193,27 +218,35 @@ fun RulesScreen(
         }
 
         // The save bar: always in reach, and it says why it cannot save.
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        val hairline = MaterialTheme.colorScheme.outlineVariant
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.drawBehind {
+                drawLine(hairline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+            },
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (val s = save) {
-                    is SaveState.Saved -> Text(
-                        "Enregistrées (version ${s.version}) et appliquées.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = status.ok,
-                    )
-                    is SaveState.Failed -> Text(s.message, style = MaterialTheme.typography.bodySmall, color = status.bad)
-                    else -> if (!connected) {
-                        Text(
-                            "Hors ligne : connectez le téléphone à la passerelle pour enregistrer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = status.waiting,
+                    is SaveState.Saved -> SaveNote("Enregistrées (version ${s.version}) et appliquées.", status.ok)
+                    is SaveState.Failed -> SaveNote(s.message, status.bad)
+                    else -> when {
+                        !received -> SaveNote(
+                            "Les règles de la passerelle ne sont pas encore arrivées : rien à enregistrer avant.",
+                            status.waiting,
                         )
+                        !connected -> SaveNote(
+                            "Hors ligne : connectez le téléphone à la passerelle pour enregistrer.",
+                            status.waiting,
+                        )
+                        dirty -> SaveNote("Modifications non enregistrées.", MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Button(shape = MaterialTheme.shapes.small,
                     onClick = viewModel::submit,
-                    enabled = connected && !invalid && save !is SaveState.Saving,
-                    modifier = Modifier.fillMaxWidth(),
+                    enabled = received && connected && !invalid && save !is SaveState.Saving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                 ) {
                     if (save is SaveState.Saving) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -225,6 +258,17 @@ fun RulesScreen(
             }
         }
     }
+}
+
+/** The save bar's one line of status, announced by TalkBack as it changes. */
+@Composable
+private fun SaveNote(text: String, color: Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable
@@ -276,35 +320,40 @@ private fun AvailabilityCard(
             if (!always) {
                 windows.forEachIndexed { i, w ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DAYS.forEach { (n, label) ->
+                    // 38dp with 4dp gaps: the seven fit on one line of a 360dp
+                    // phone's card, where 48dp toggles would wrap.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DAYS.forEach { (n, label, name) ->
                             val on = w.days.isEmpty() || n in w.days
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(38.dp)
+                                    .clip(CircleShape)
                                     .background(
                                         if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                        CircleShape,
                                     )
-                                    .clickable {
+                                    .toggleable(value = on, role = Role.Checkbox) {
                                         val current = w.days.ifEmpty { (1..7).toSet() }
                                         val next = if (on) current - n else current + n
                                         onChange(windows.toMutableList().also { it[i] = w.copy(days = next) })
-                                    },
+                                    }
+                                    .semantics { contentDescription = name },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     label,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // The toggle says the whole name; the letter would follow it.
+                                    modifier = Modifier.clearAndSetSemantics {},
                                 )
                             }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TimeChip(hhmm(w.start)) { pickTime(w.start) { m -> onChange(windows.toMutableList().also { it[i] = w.copy(start = m) }) } }
-                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TimeChip(hhmm(w.end)) { pickTime(w.end) { m -> onChange(windows.toMutableList().also { it[i] = w.copy(end = m) }) } }
+                        TimeChip(hhmm(w.start), "Début") { pickTime(w.start) { m -> onChange(windows.toMutableList().also { it[i] = w.copy(start = m) }) } }
+                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics {})
+                        TimeChip(hhmm(w.end), "Fin") { pickTime(w.end) { m -> onChange(windows.toMutableList().also { it[i] = w.copy(end = m) }) } }
                         Box(Modifier.weight(1f))
                         IconButton(onClick = { onChange(windows.filterIndexed { j, _ -> j != i }) }) {
                             Icon(Icons.Default.Delete, "Supprimer la plage", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -328,11 +377,12 @@ private fun AvailabilityCard(
 }
 
 @Composable
-private fun TimeChip(text: String, onClick: () -> Unit) {
+private fun TimeChip(text: String, role: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(3.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.semantics { contentDescription = "$role : $text" },
     ) {
         Text(
             text,
