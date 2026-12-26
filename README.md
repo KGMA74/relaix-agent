@@ -1,8 +1,8 @@
 # relaix-agent
 
-The Android agent for [Relaix](https://github.com/KGMA74/relaix) — a self-hosted SMS gateway
-whose sending nodes are ordinary Android phones. This app is what turns a phone into one of
-those nodes.
+The Android agent for [Relaix](https://github.com/KGMA74/relaix) — a self-hosted SMS and
+USSD gateway whose nodes are ordinary Android phones. This app is what turns a phone into one of
+those nodes: it sends SMS and dials USSD codes, menus included.
 
 ## Status
 
