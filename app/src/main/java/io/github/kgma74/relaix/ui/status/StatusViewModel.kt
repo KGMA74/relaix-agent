@@ -1,8 +1,10 @@
 package io.github.kgma74.relaix.ui.status
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.kgma74.relaix.config.EndpointStore
 import io.github.kgma74.relaix.config.ServerEndpoint
 import io.github.kgma74.relaix.connect.ConnectionManager
@@ -14,11 +16,13 @@ import io.github.kgma74.relaix.jobs.JobProcessor
 import io.github.kgma74.relaix.jobs.JobRecord
 import io.github.kgma74.relaix.policy.PolicyStore
 import io.github.kgma74.relaix.security.DeviceIdentityStore
+import io.github.kgma74.relaix.update.Update
+import io.github.kgma74.relaix.update.UpdateChecker
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import smsgateway.v1.Device
@@ -26,6 +30,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class StatusViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val identityStore: DeviceIdentityStore,
     private val healthProvider: HealthProvider,
     private val jobProcessor: JobProcessor,
@@ -41,50 +46,68 @@ class StatusViewModel @Inject constructor(
     val deviceId: StateFlow<String?> = identityStore.deviceId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val recentJobs: StateFlow<List<JobRecord>> = jobDao.recent(50)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Null until the ledger has answered once: loading, not "no jobs". */
+    val recentJobs: StateFlow<List<JobRecord>?> = jobDao.recent(RECENT_JOBS)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val endpoint: StateFlow<ServerEndpoint?> = endpointStore.endpoint
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _health = MutableStateFlow<Device.DeviceHealth?>(null)
-    val health: StateFlow<Device.DeviceHealth?> = _health.asStateFlow()
+    // What the scheduler decides readiness on, as of the last poll. When it
+    // moves — most often a permission granted from the overview or from
+    // system settings — the server hears it now, not at the next heartbeat.
+    private var lastReadiness: Readiness? = null
 
-    // The SIMs' identity (slot, carrier, number) beside their health, which
-    // only carries a subscription id. Read on the same tick: it changes when
-    // a SIM is swapped, which a five-second poll catches soon enough.
-    private val _sims = MutableStateFlow<List<Device.SimInfo>>(emptyList())
-    val sims: StateFlow<List<Device.SimInfo>> = _sims.asStateFlow()
-
-    init {
-        // Polled rather than pushed: HealthProvider reads on demand by design,
-        // and the screen only needs to look right while someone is watching
-        // it. The heartbeat remains the source of truth for the server.
-        viewModelScope.launch {
-            while (true) {
-                // sentLastHour has to be passed in, exactly as the heartbeat
-                // does it: snapshot() defaults it to zero, and a screen showing
-                // "0 parts" while the server was told "3" would send an
-                // operator hunting for a bug that is not there. Same reasoning
-                // for the per-SIM breakdown.
-                val snapshot = healthProvider.snapshot(
-                    jobProcessor.sentLastHour(),
-                    jobProcessor.sentLastHourBySubscription(),
-                )
-                // What the scheduler decides readiness on. When it moves —
-                // most often a permission granted from this screen or from
-                // system settings — the server hears it now, not in 30 s.
-                val readiness = Readiness(snapshot)
-                if (lastReadiness != null && readiness != lastReadiness) {
-                    connectionManager.heartbeatNow()
-                }
-                lastReadiness = readiness
-                _health.value = snapshot
-                _sims.value = simProvider.sims()
-                delay(REFRESH_MILLIS)
+    /**
+     * Health and the SIMs' identity (slot, carrier, number), read together
+     * every few seconds while a screen shows them.
+     *
+     * Polled rather than pushed: HealthProvider reads on demand by design, and
+     * the screen only needs to look right while someone is watching it. The
+     * heartbeat remains the source of truth for the server. A cold flow shared
+     * WhileSubscribed, so every screen that holds this ViewModel no longer
+     * runs its own loop, and none runs while the app is in the background.
+     */
+    private val snapshots: StateFlow<Snapshot?> = flow {
+        while (true) {
+            // sentLastHour has to be passed in, exactly as the heartbeat does
+            // it: snapshot() defaults it to zero, and a screen showing
+            // "0 parts" while the server was told "3" would send an operator
+            // hunting for a bug that is not there. Same for the per-SIM
+            // breakdown.
+            val health = healthProvider.snapshot(
+                jobProcessor.sentLastHour(),
+                jobProcessor.sentLastHourBySubscription(),
+            )
+            val readiness = Readiness(health)
+            val previous = lastReadiness
+            if (previous != null && readiness != previous) {
+                connectionManager.heartbeatNow()
             }
+            lastReadiness = readiness
+            emit(Snapshot(health, simProvider.sims()))
+            delay(REFRESH_MILLIS)
         }
-    }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val health: StateFlow<Device.DeviceHealth?> = snapshots
+        .map { it?.health }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val sims: StateFlow<List<Device.SimInfo>> = snapshots
+        .map { it?.sims.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The running version of the app, as the package says. */
+    val appVersion: String = UpdateChecker.current(context)
+
+    /**
+     * A newer release, asked of GitHub once for the life of this ViewModel
+     * rather than on every visit to the tab: the unauthenticated API allows
+     * 60 calls an hour per address, which a fleet behind one NAT shares.
+     */
+    val update: StateFlow<Update?> = flow { emit(UpdateChecker.check(context)) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     /**
      * Leaves the fleet, then drops the enrollment and the server it pointed at.
@@ -107,7 +130,10 @@ class StatusViewModel @Inject constructor(
         }
     }
 
-    private var lastReadiness: Readiness? = null
+    private data class Snapshot(
+        val health: Device.DeviceHealth,
+        val sims: List<Device.SimInfo>,
+    )
 
     private data class Readiness(
         val permissionsOk: Boolean,
@@ -121,5 +147,6 @@ class StatusViewModel @Inject constructor(
 
     private companion object {
         const val REFRESH_MILLIS = 5_000L
+        const val RECENT_JOBS = 50
     }
 }

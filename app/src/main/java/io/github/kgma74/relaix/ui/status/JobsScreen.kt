@@ -2,17 +2,20 @@ package io.github.kgma74.relaix.ui.status
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,11 +72,12 @@ fun JobsScreen(
     modifier: Modifier = Modifier,
     viewModel: StatusViewModel = hiltViewModel(),
 ) {
-    val jobs by viewModel.recentJobs.collectAsStateWithLifecycle()
+    // Not delegated: null (the ledger has not answered yet) has to smart-cast.
+    val jobs = viewModel.recentJobs.collectAsStateWithLifecycle().value
     var filter by remember { mutableStateOf(JobFilter.All) }
 
-    val shown = jobs.filter { filter.accepts(it.status) }
-    val failed = jobs.count { it.status == JobState.FAILED }
+    val shown = jobs.orEmpty().filter { filter.accepts(it.status) }
+    val failed = jobs.orEmpty().count { it.status == JobState.FAILED }
 
     LazyColumn(
         modifier = modifier
@@ -83,6 +87,22 @@ fun JobsScreen(
         contentPadding = PaddingValues(vertical = 16.dp),
     ) {
         item { PageHeader("Envois", "Les messages que la passerelle a confiés à ce téléphone.") }
+
+        // A spinner, not "Aucun envoi", for the instant before the ledger
+        // answers: an empty state that flashes and then fills reads as a bug.
+        if (jobs == null) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
+            }
+            return@LazyColumn
+        }
 
         if (jobs.isEmpty()) {
             item {
