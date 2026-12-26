@@ -5,6 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -210,11 +213,29 @@ private fun EnrolledApp(
             enterTransition = { fadeIn(animationSpec = tween(180)) },
             exitTransition = { fadeOut(animationSpec = tween(180)) },
         ) {
-            composable(Destination.Overview.route) { OverviewScreen() }
-            composable(Destination.Jobs.route) { JobsScreen() }
-            composable(Destination.Rules.route) { RulesScreen() }
-            composable(Destination.Vault.route) { PinScreen() }
-            composable(Destination.Device.route) { DeviceScreen() }
+            composable(Destination.Overview.route) { ContentWidth { OverviewScreen() } }
+            composable(Destination.Jobs.route) { ContentWidth { JobsScreen() } }
+            composable(Destination.Rules.route) { ContentWidth { RulesScreen() } }
+            composable(Destination.Vault.route) { ContentWidth { PinScreen() } }
+            composable(Destination.Device.route) { ContentWidth { DeviceScreen() } }
+        }
+    }
+}
+
+/**
+ * A screen's column, centred and capped on a tablet or a phone in
+ * landscape: cards and the checklist stretched across 900dp read as a
+ * table with nothing in it. On a phone in portrait it changes nothing.
+ */
+@Composable
+private fun ContentWidth(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxSize(),
+        ) {
+            content()
         }
     }
 }
