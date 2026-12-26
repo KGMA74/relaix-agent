@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -143,6 +145,7 @@ private fun EnrolledApp(
                     Row(
                         modifier = Modifier
                             .padding(end = 12.dp)
+                            .clearAndSetSemantics { contentDescription = "Connexion : $connectionLabel" }
                             .background(soft(dotColour), CircleShape)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +192,9 @@ private fun EnrolledApp(
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        // The label already names the tab: an icon description
+                        // too would have TalkBack say it twice.
+                        icon = { Icon(destination.icon, contentDescription = null) },
                         label = { Text(destination.label) },
                     )
                 }
