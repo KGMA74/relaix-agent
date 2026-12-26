@@ -2,16 +2,21 @@ package io.github.kgma74.relaix.ui.enroll
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -72,12 +82,16 @@ fun EnrollmentScreen(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // Set once the camera has been refused here. After a second refusal
+    // Android stops showing its prompt and answers no at once, so without a
+    // word on screen the scan button would just seem dead.
+    var cameraRefused by remember { mutableStateOf(false) }
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         cameraGranted = granted
-        // A refusal is not a dead end: manual entry stays, so the screen just
-        // stops offering the scanner instead of blocking enrollment.
+        cameraRefused = !granted
+        // A refusal is not a dead end: manual entry stays below.
         if (granted) viewModel.startScanning()
     }
 
@@ -93,7 +107,14 @@ fun EnrollmentScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // Drawn edge to edge with no Scaffold around it: without the
+            // insets the mark sat under the status bar.
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
+            // A column a thumb's width on a phone, centred on a tablet or in
+            // landscape rather than stretched across it.
+            .wrapContentWidth()
+            .widthIn(max = 480.dp)
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -107,6 +128,12 @@ fun EnrollmentScreen(
             BrandMark(size = 64.dp)
             Spacer(Modifier.height(8.dp))
             Wordmark(style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "PASSERELLE SMS — AGENT",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Ce téléphone ne fait pas encore partie d'une flotte. Dans le dashboard, " +
                     "ouvrez Appareils → Ajouter un téléphone, puis scannez le QR code.",
@@ -123,6 +150,9 @@ fun EnrollmentScreen(
                 if (cameraGranted) viewModel.startScanning()
                 else cameraLauncher.launch(Manifest.permission.CAMERA)
             },
+            // One enrollment at a time: a second scan would spend a new token
+            // while the first call is still out.
+            enabled = !state.isEnrolling,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
@@ -145,21 +175,54 @@ fun EnrollmentScreen(
             Text("Coller la configuration")
         }
 
-        if (state.isEnrolling) {
-            Row(
+        if (cameraRefused && !cameraGranted) {
+            Text(
+                "Caméra refusée : collez la configuration, ou autorisez la caméra " +
+                    "dans les réglages de l'app pour scanner.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+            )
         }
 
-        state.error?.let { message ->
-            SectionCard(color = soft(status.bad, 0.10f), borderColor = soft(status.bad, 0.4f)) {
+        if (state.isEnrolling) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(10.dp))
                 Text(
-                    message,
-                    modifier = Modifier.padding(14.dp),
-                    color = status.bad,
+                    "Enrôlement…",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        state.error?.let { error ->
+            SectionCard(color = soft(status.bad, 0.10f), borderColor = soft(status.bad, 0.4f)) {
+                Column(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(error.message, color = status.bad, style = MaterialTheme.typography.bodyMedium)
+                    // The raw cause, for whoever reads the server log beside it.
+                    error.detail?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = PlexMono,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -208,26 +271,49 @@ private fun ScanningView(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Back leaves the camera for the enrollment screen, not the app.
+    BackHandler(onBack = onCancel)
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Visez le QR code", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "L'enrôlement démarre dès que le code est lu.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                "Visez le QR code",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                "L'enrôlement démarre dès que le code est lu.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Square and within what is left of the screen: a fixed height put
+        // the Cancel button off screen in landscape and on small phones.
         QrScanner(
             onScanned = onScanned,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(380.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .weight(1f, fill = false)
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(4.dp))
+                .semantics { contentDescription = "Aperçu de la caméra" },
         )
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            shape = MaterialTheme.shapes.small,
+            onClick = onCancel,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
             Text("Annuler")
         }
     }

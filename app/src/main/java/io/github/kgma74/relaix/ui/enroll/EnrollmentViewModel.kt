@@ -8,6 +8,9 @@ import io.github.kgma74.relaix.connect.ConnectionState
 import io.github.kgma74.relaix.enroll.EnrollmentPayload
 import io.github.kgma74.relaix.enroll.Enroller
 import io.github.kgma74.relaix.security.DeviceIdentityStore
+import io.grpc.Status
+import io.grpc.StatusException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,10 +33,17 @@ data class EnrollmentUiState(
      * started it.
      */
     val identityLoaded: Boolean = false,
-    val error: String? = null,
+    val error: EnrollmentError? = null,
 ) {
     val canSubmit: Boolean get() = payloadText.isNotBlank() && !isEnrolling
 }
+
+/**
+ * Why enrollment failed, for the person holding the phone: what to do in
+ * [message], and the raw cause in [detail] for whoever reads the server log
+ * beside it.
+ */
+data class EnrollmentError(val message: String, val detail: String? = null)
 
 @HiltViewModel
 class EnrollmentViewModel @Inject constructor(
@@ -92,7 +102,14 @@ class EnrollmentViewModel @Inject constructor(
         if (!current.canSubmit) return
 
         val payload = EnrollmentPayload.parse(current.payloadText).getOrElse { failure ->
-            _state.update { it.copy(error = failure.message ?: "invalid payload") }
+            _state.update {
+                it.copy(
+                    error = EnrollmentError(
+                        "Configuration illisible : collez-la telle que le dashboard la copie, ou scannez le QR code.",
+                        failure.message,
+                    ),
+                )
+            }
             return
         }
 
@@ -105,11 +122,35 @@ class EnrollmentViewModel @Inject constructor(
                         state.copy(isEnrolling = false, enrolledDeviceId = deviceId, error = null)
                     },
                     onFailure = { failure ->
-                        state.copy(isEnrolling = false, error = failure.message ?: "enrollment failed")
+                        state.copy(isEnrolling = false, error = describe(failure))
                     },
                 )
             }
         }
+    }
+
+    /**
+     * The gRPC code says what the operator can do about it (grpcserver's
+     * enrollError): every token failure is PermissionDenied, a guard's
+     * refusal FailedPrecondition with a reason meant for the phone.
+     */
+    private fun describe(failure: Throwable): EnrollmentError {
+        val status = (failure as? StatusException ?: failure.cause as? StatusException)?.status
+        val message = when {
+            failure is TimeoutCancellationException || status?.code == Status.Code.DEADLINE_EXCEEDED ->
+                "La passerelle ne répond pas. Vérifiez l'adresse du QR code et que ce téléphone peut la joindre."
+            status?.code == Status.Code.UNAVAILABLE ->
+                "Passerelle injoignable. Vérifiez l'adresse du QR code et le réseau de ce téléphone."
+            status?.code == Status.Code.PERMISSION_DENIED ->
+                "Code refusé : déjà utilisé, expiré ou invalide. Générez-en un nouveau depuis le dashboard."
+            status?.code == Status.Code.FAILED_PRECONDITION ->
+                "La passerelle n'accepte pas de nouvel appareil pour l'instant."
+            status?.code == Status.Code.UNIMPLEMENTED ->
+                "L'enrôlement n'est pas activé sur cette passerelle."
+            else -> "L'enrôlement a échoué."
+        }
+        val detail = status?.description?.takeIf { it.isNotBlank() } ?: failure.message
+        return EnrollmentError(message, detail)
     }
 
     /** Lets the operator re-enroll a phone that was removed server-side. */
