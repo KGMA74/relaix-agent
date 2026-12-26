@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.dp
 
 // `surface` is the card colour and `background` the page behind it: kept apart
 // so a card reads as a card without leaning on elevation shadows.
+//
+// `outline` is a control's edge (Material draws text fields with it) and
+// `outlineVariant` the hairline of cards and dividers — --input and --border
+// on the dashboard.
 private val DarkColorScheme = darkColorScheme(
     primary = InkDark,
     onPrimary = BackgroundDark,
@@ -36,7 +40,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHigh = CardDark,
     surfaceContainerHighest = SubtleDark,
     error = StatusBadDark,
-    outline = BorderDark,
+    outline = InputDark,
     outlineVariant = BorderDark,
 )
 
@@ -59,7 +63,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHigh = CardLight,
     surfaceContainerHighest = SubtleLight,
     error = StatusBadLight,
-    outline = BorderLight,
+    outline = InputLight,
     outlineVariant = BorderLight,
 )
 

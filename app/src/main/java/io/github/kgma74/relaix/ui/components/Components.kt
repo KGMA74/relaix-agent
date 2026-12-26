@@ -141,7 +141,7 @@ fun StatusDot(
 fun SectionCard(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     content: @Composable () -> Unit,
 ) {
     Surface(
@@ -399,6 +399,6 @@ fun RowDivider(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.outline),
+            .background(MaterialTheme.colorScheme.outlineVariant),
     )
 }

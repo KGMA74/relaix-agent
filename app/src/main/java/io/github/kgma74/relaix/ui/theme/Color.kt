@@ -14,6 +14,9 @@ val CardLight = Color(0xFFFBFAF7)
 val InkLight = Color(0xFF1B1A17)
 val MutedInkLight = Color(0xFF66625A)
 val BorderLight = Color(0xFFDBD7CD)
+// A control's edge (a text field, the segmented switch): a step darker than a
+// card's border, as --input is on the dashboard, so a field reads as a field.
+val InputLight = Color(0xFFC9C4B8)
 val SubtleLight = Color(0xFFEBE8E1)
 
 // Dark: graphite.
@@ -22,6 +25,7 @@ val CardDark = Color(0xFF1B1B18)
 val InkDark = Color(0xFFE9E6DF)
 val MutedInkDark = Color(0xFF9C978C)
 val BorderDark = Color(0xFF2F2E2A)
+val InputDark = Color(0xFF3D3C37)
 val SubtleDark = Color(0xFF262622)
 
 // Status colours named for meaning, not appearance, so no screen ever

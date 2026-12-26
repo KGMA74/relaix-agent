@@ -275,7 +275,7 @@ private fun AvailabilityCard(
             }
             if (!always) {
                 windows.forEachIndexed { i, w ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         DAYS.forEach { (n, label) ->
                             val on = w.days.isEmpty() || n in w.days

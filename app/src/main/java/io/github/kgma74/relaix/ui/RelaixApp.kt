@@ -124,7 +124,7 @@ private fun EnrolledApp(
         ConnectionState.Idle -> MaterialTheme.colorScheme.onSurfaceVariant to "Arrêté"
     }
 
-    val outline = MaterialTheme.colorScheme.outline
+    val outline = MaterialTheme.colorScheme.outlineVariant
 
     Scaffold(
         modifier = modifier,
