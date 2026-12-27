@@ -2,6 +2,6 @@
 <resources>
     <!-- The page colours of ui/theme/Color.kt, for what Android draws before
          Compose does: the window and the launch splash. -->
-    <color name="relaix_paper">#FFF3F1EC</color>
-    <color name="relaix_graphite">#FF141412</color>
+    <color name="relaix_ground">#FFEEF2F3</color>
+    <color name="relaix_ground_dark">#FF0C191E</color>
 </resources>

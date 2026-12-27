@@ -51,12 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.kgma74.relaix.ui.theme.PlexMono
+import io.github.kgma74.relaix.ui.theme.PlexCondensed
 import io.github.kgma74.relaix.ui.theme.soft
 
 /**
- * The Relaix mark: a relay — two stations and the hop between them — in paper
- * on an ink tile. The same drawing as the dashboard's favicon
+ * The Relaix mark: a relay — two stations and the hop between them — on a
+ * petrol tile. The same drawing as the dashboard's favicon
  * (server/ui/public/favicon.svg), so the phone and the console carry one
  * identity. Square like the favicon: the tile is a stamp, not an app icon.
  */
@@ -85,18 +85,16 @@ fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
     }
 }
 
-/**
- * The name as the dashboard writes it: lowercase, in mono, beside the mark.
- */
+/** The name as the dashboard writes it, beside the mark. */
 @Composable
 fun Wordmark(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     Text(
-        "relaix",
+        "Relaix",
         modifier = modifier,
-        style = style.copy(fontFamily = PlexMono, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
+        style = style.copy(fontFamily = PlexCondensed, fontWeight = FontWeight.SemiBold, fontSize = 19.sp),
     )
 }
 
@@ -153,7 +151,7 @@ fun SectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(6.dp),
         color = color,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -165,7 +163,7 @@ fun SectionCard(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
+        text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
@@ -343,6 +341,8 @@ fun StatusChip(
     text: String,
     color: Color,
     modifier: Modifier = Modifier,
+    /** The state is still going on: its light breathes. */
+    ongoing: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -351,7 +351,7 @@ fun StatusChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(6.dp).background(color, CircleShape))
+        StatusDot(color, pulsing = ongoing, size = 6)
         Text(text, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }

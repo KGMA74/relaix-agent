@@ -5,22 +5,29 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.kgma74.relaix.MainActivity
 import io.github.kgma74.relaix.R
+import io.github.kgma74.relaix.health.BatteryState
 import io.github.kgma74.relaix.jobs.JobProcessor
 import io.github.kgma74.relaix.sms.DeliveryReportReceiver
 import io.github.kgma74.relaix.sms.SmsSender
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -49,10 +56,20 @@ class AgentService : Service() {
     private val scope = CoroutineScope(SupervisorJob())
     private var deliveryReceiver: DeliveryReportReceiver? = null
 
+    private val battery = MutableStateFlow(BatteryState.OK)
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            battery.value = batteryState(intent)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("Démarrage…"))
+        // Sticky: registering answers with the level as it is now.
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.let { battery.value = batteryState(it) }
 
         // NOT_EXPORTED: a delivery report is ours, and an exported receiver
         // would let any app claim a job was delivered.
@@ -67,10 +84,14 @@ class AgentService : Service() {
         }
 
         scope.launch {
-            connectionManager.state.collectLatest { state ->
-                notificationManager().notify(NOTIFICATION_ID, buildNotification(describe(state)))
-            }
+            combine(connectionManager.state, battery) { state, battery -> describe(state, battery) }
+                .distinctUntilChanged()
+                .collectLatest { notificationManager().notify(NOTIFICATION_ID, buildNotification(it)) }
         }
+        // The gateway schedules on the battery: it hears at once that the phone
+        // was plugged in, or reached the level where it stops, app open or not.
+        // The first value is what the registration already says.
+        scope.launch { battery.drop(1).collect { connectionManager.heartbeatNow() } }
         connectionManager.start(scope)
         // Webhooks the automations queued: posted by the phone itself,
         // whether or not the gateway is reachable.
@@ -87,6 +108,7 @@ class AgentService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(batteryReceiver) }
         deliveryReceiver?.let { runCatching { unregisterReceiver(it) } }
         deliveryReceiver = null
         connectionManager.stop()
@@ -94,10 +116,24 @@ class AgentService : Service() {
         super.onDestroy()
     }
 
-    private fun describe(state: ConnectionState): String = when (state) {
+    private fun batteryState(intent: Intent): BatteryState {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (level < 0 || scale <= 0) return BatteryState.OK
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return BatteryState.of(level * 100 / scale, charging)
+    }
+
+    private fun describe(state: ConnectionState, battery: BatteryState): String = when (state) {
         ConnectionState.Idle -> "Non enrôlé"
         ConnectionState.Connecting -> "Connexion…"
-        is ConnectionState.Connected -> "En ligne · battement toutes les ${state.heartbeatSeconds} s"
+        is ConnectionState.Connected -> when (battery) {
+            BatteryState.STOPPED -> "En pause : batterie presque vide. Branchez le téléphone"
+            BatteryState.LOW -> "En ligne · batterie faible, branchez le téléphone"
+            BatteryState.OK -> "En ligne · battement toutes les ${state.heartbeatSeconds} s"
+        }
         is ConnectionState.Reconnecting ->
             "Reconnexion dans ${state.retryInSeconds} s (${state.reason})"
         is ConnectionState.Disabled -> "Désactivé depuis le dashboard · nouvel essai toutes les ${state.retryInSeconds} s"

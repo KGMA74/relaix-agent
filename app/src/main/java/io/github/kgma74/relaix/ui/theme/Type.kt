@@ -23,7 +23,19 @@ val PlexSans = FontFamily(
     },
 )
 
-/** For identifiers, numbers and captions: digits line up and 0/O stay apart. */
+/** The same file at its condensed width: titles and figures, as on the dashboard. */
+@OptIn(ExperimentalTextApi::class)
+val PlexCondensed = FontFamily(
+    listOf(FontWeight.Medium, FontWeight.SemiBold).map { w ->
+        Font(
+            R.font.ibm_plex_sans,
+            w,
+            variationSettings = FontVariation.Settings(FontVariation.weight(w.weight), FontVariation.width(75f)),
+        )
+    },
+)
+
+/** For what is copied or typed: identifiers, phone numbers, codes. */
 val PlexMono = FontFamily(
     Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
     Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
@@ -34,32 +46,31 @@ val PlexMono = FontFamily(
  * dashboard's scale.
  *
  * Values are heavier than their labels, because the number is what someone is
- * looking for and the label only says which number it is. Small uppercase
- * captions carry wide tracking, which is what keeps them legible.
+ * looking for and the label only says which number it is.
  */
 val Typography = Typography(
     headlineMedium = TextStyle(
-        fontFamily = PlexSans,
+        fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 29.sp,
+        lineHeight = 35.sp,
+        letterSpacing = 0.sp,
     ),
     // Page titles and the connection headline.
     headlineSmall = TextStyle(
-        fontFamily = PlexSans,
+        fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.4).sp,
+        fontSize = 25.sp,
+        lineHeight = 31.sp,
+        letterSpacing = 0.sp,
     ),
     // Stat values: the number someone is looking for.
     titleLarge = TextStyle(
-        fontFamily = PlexSans,
+        fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.4).sp,
+        fontSize = 25.sp,
+        lineHeight = 31.sp,
+        letterSpacing = 0.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = PlexSans,
@@ -110,12 +121,12 @@ val Typography = Typography(
         lineHeight = 16.sp,
         letterSpacing = 0.1.sp,
     ),
-    // Uppercase section captions, mono as on the dashboard's labels.
+    // Section captions.
     labelSmall = TextStyle(
-        fontFamily = PlexMono,
+        fontFamily = PlexSans,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.8.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
     ),
 )

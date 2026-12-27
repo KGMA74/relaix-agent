@@ -54,10 +54,12 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kgma74.relaix.config.ServerEndpoint
+import io.github.kgma74.relaix.health.BatteryState
 import io.github.kgma74.relaix.update.UpdateChecker
 import io.github.kgma74.relaix.connect.ConnectionState
 import io.github.kgma74.relaix.ui.components.ListCard
 import io.github.kgma74.relaix.ui.components.PageHeader
+import io.github.kgma74.relaix.ui.components.RelayStrip
 import io.github.kgma74.relaix.ui.components.RowDivider
 import io.github.kgma74.relaix.ui.components.SectionCard
 import io.github.kgma74.relaix.ui.components.SectionLabel
@@ -86,6 +88,7 @@ fun OverviewScreen(
     val health by viewModel.health.collectAsStateWithLifecycle()
     val sims by viewModel.sims.collectAsStateWithLifecycle()
     val endpoint by viewModel.endpoint.collectAsStateWithLifecycle()
+    val jobs by viewModel.recentJobs.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val status = LocalStatusColors.current
 
@@ -143,13 +146,14 @@ fun OverviewScreen(
     val connected = connection is ConnectionState.Connected
     val checks = buildList {
         // What the scheduler checks before handing this phone a job
-        // (hub.go: SIM ready, SMS permission, signal above zero), plus the
+        // (hub.go: SIM ready, SMS permission, signal, battery), plus the
         // stream it all comes down.
         add(
             Check(
                 title = "Connexion au serveur",
                 ok = connected,
                 detail = if (connected) "Flux ouvert avec la passerelle" else "Les envois arrivent par ce flux",
+                problem = "pas de connexion au serveur",
             ),
         )
         add(
@@ -157,6 +161,7 @@ fun OverviewScreen(
                 title = "Permission SMS",
                 ok = smsGranted,
                 detail = if (smsGranted) "Accordée" else "Sans elle, le serveur n'envoie aucun job ici",
+                problem = "autorisation SMS manquante",
                 actionLabel = "Autoriser",
                 onAction = { smsLauncher.launch(Manifest.permission.SEND_SMS) },
             ),
@@ -166,12 +171,14 @@ fun OverviewScreen(
                 title = "État du téléphone",
                 ok = phoneGranted,
                 detail = if (phoneGranted) "Signal et SIM lisibles" else "Sans elle, le signal se lit 0 et le serveur écarte ce téléphone",
+                problem = "autorisation Téléphone manquante",
                 actionLabel = "Autoriser",
                 onAction = { phoneLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
             ),
         )
         if (h != null) {
-            add(Check("Carte SIM", h.simReady, if (h.simReady) "Prête" else "Aucune SIM utilisable"))
+            add(Check("Carte SIM", h.simReady, if (h.simReady) "Prête" else "Aucune SIM utilisable", problem = "aucune SIM utilisable"))
+            add(batteryCheck(h))
             // Without the permission, 0 means "unreadable", already a line above.
             if (phoneGranted) {
                 add(
@@ -183,6 +190,7 @@ fun OverviewScreen(
                         } else {
                             "Aucun signal : le serveur écarte ce téléphone"
                         },
+                        problem = "pas de réseau",
                     ),
                 )
             }
@@ -248,7 +256,8 @@ fun OverviewScreen(
             ),
         )
     }
-    val ready = checks.filter { it.required }.all { it.ok }
+    // The first line not met is the reason to give.
+    val missing = checks.firstOrNull { it.required && !it.ok }
 
     LazyColumn(
         modifier = modifier
@@ -258,7 +267,8 @@ fun OverviewScreen(
         contentPadding = PaddingValues(vertical = 16.dp),
     ) {
         item { PageHeader("État", "Ce que la passerelle voit de ce téléphone, à l'instant.") }
-        item { ConnectionHero(connection, endpoint, ready) }
+        item { ConnectionHero(connection, endpoint, missing) }
+        item { RelayStrip(jobs, reachable = connected, ready = missing == null) }
         item { Checklist(checks) }
 
         if (h != null) {
@@ -327,12 +337,14 @@ private data class Check(
     val detail: String,
     /** False for what the phone sends SMS without: listed, never counted against "ready". */
     val required: Boolean = true,
+    /** What to call it when it is the reason the phone is not ready. */
+    val problem: String = title,
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
 )
 
 @Composable
-private fun ConnectionHero(state: ConnectionState, endpoint: ServerEndpoint?, ready: Boolean) {
+private fun ConnectionHero(state: ConnectionState, endpoint: ServerEndpoint?, missing: Check?) {
     val status = LocalStatusColors.current
     val (colour, headline, detail) = when (state) {
         ConnectionState.Idle ->
@@ -394,8 +406,8 @@ private fun ConnectionHero(state: ConnectionState, endpoint: ServerEndpoint?, re
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StatusChip(
-                    text = if (ready) "Prêt à envoyer" else "Pas prêt",
-                    color = if (ready) status.ok else status.waiting,
+                    text = if (missing == null) "Prêt à envoyer" else "Pas prêt : ${missing.problem}",
+                    color = if (missing == null) status.ok else status.waiting,
                 )
                 if (endpoint != null) {
                     Text(
@@ -432,7 +444,7 @@ private fun Checklist(checks: List<Check>) {
             if (optional.isNotEmpty()) {
                 RowDivider()
                 Text(
-                    "FACULTATIF",
+                    "Facultatif",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -598,9 +610,24 @@ private fun batteryColour(
     ok: Color,
     waiting: Color,
     bad: Color,
-): Color = when {
-    health.isCharging -> ok
-    health.batteryLevel < 20 -> bad
-    health.batteryLevel < 40 -> waiting
-    else -> ok
+): Color = when (BatteryState.of(health.batteryLevel, health.isCharging)) {
+    BatteryState.STOPPED -> bad
+    BatteryState.LOW -> waiting
+    BatteryState.OK -> ok
+}
+
+/** The battery as the gateway judges it: it sends down to the stop level. */
+private fun batteryCheck(health: Device.DeviceHealth): Check {
+    val state = BatteryState.of(health.batteryLevel, health.isCharging)
+    return Check(
+        title = "Batterie",
+        ok = state != BatteryState.STOPPED,
+        detail = when (state) {
+            BatteryState.STOPPED ->
+                "${health.batteryLevel} % : à ${BatteryState.STOP_AT} % ou moins, il n'envoie plus. Branchez-le, il reprend aussitôt"
+            BatteryState.LOW -> "${health.batteryLevel} % : il envoie encore, mais après vos autres téléphones. Branchez-le"
+            BatteryState.OK -> if (health.isCharging) "${health.batteryLevel} %, en charge" else "${health.batteryLevel} %"
+        },
+        problem = "batterie presque vide",
+    )
 }

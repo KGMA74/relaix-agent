@@ -9,6 +9,7 @@ import io.github.kgma74.relaix.config.EndpointStore
 import io.github.kgma74.relaix.config.ServerEndpoint
 import io.github.kgma74.relaix.connect.ConnectionManager
 import io.github.kgma74.relaix.connect.ConnectionState
+import io.github.kgma74.relaix.health.BatteryState
 import io.github.kgma74.relaix.health.HealthProvider
 import io.github.kgma74.relaix.health.SimProvider
 import io.github.kgma74.relaix.jobs.JobDao
@@ -18,12 +19,16 @@ import io.github.kgma74.relaix.policy.PolicyStore
 import io.github.kgma74.relaix.security.DeviceIdentityStore
 import io.github.kgma74.relaix.update.Update
 import io.github.kgma74.relaix.update.UpdateChecker
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import smsgateway.v1.Device
 import javax.inject.Inject
@@ -46,9 +51,21 @@ class StatusViewModel @Inject constructor(
     val deviceId: StateFlow<String?> = identityStore.deviceId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val _jobLimit = MutableStateFlow(JOBS_PAGE)
+
+    /** How many jobs [recentJobs] reads at most. */
+    val jobLimit: StateFlow<Int> = _jobLimit
+
     /** Null until the ledger has answered once: loading, not "no jobs". */
-    val recentJobs: StateFlow<List<JobRecord>?> = jobDao.recent(RECENT_JOBS)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val recentJobs: StateFlow<List<JobRecord>?> = _jobLimit
+        .flatMapLatest { jobDao.recent(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Reads one more page of the ledger. */
+    fun showOlderJobs() {
+        _jobLimit.update { it + JOBS_PAGE }
+    }
 
     val endpoint: StateFlow<ServerEndpoint?> = endpointStore.endpoint
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -140,13 +157,20 @@ class StatusViewModel @Inject constructor(
         val simReady: Boolean,
         val hasSignal: Boolean,
         val sims: Int,
+        val battery: BatteryState,
     ) {
         constructor(h: Device.DeviceHealth) :
-            this(h.permissionsOk, h.simReady, h.signalStrength > 0, h.simsCount)
+            this(
+                h.permissionsOk,
+                h.simReady,
+                h.signalStrength > 0,
+                h.simsCount,
+                BatteryState.of(h.batteryLevel, h.isCharging),
+            )
     }
 
     private companion object {
         const val REFRESH_MILLIS = 5_000L
-        const val RECENT_JOBS = 50
+        const val JOBS_PAGE = 50
     }
 }

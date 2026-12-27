@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 // `outlineVariant` the hairline of cards and dividers — --input and --border
 // on the dashboard.
 private val DarkColorScheme = darkColorScheme(
-    primary = InkDark,
-    onPrimary = BackgroundDark,
+    primary = PetrolDark,
+    onPrimary = OnPetrolDark,
     primaryContainer = SubtleDark,
     onPrimaryContainer = InkDark,
     secondary = MutedInkDark,
@@ -45,8 +45,8 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = InkLight,
-    onPrimary = CardLight,
+    primary = PetrolLight,
+    onPrimary = OnPetrolLight,
     primaryContainer = SubtleLight,
     onPrimaryContainer = InkLight,
     secondary = MutedInkLight,
@@ -68,15 +68,14 @@ private val LightColorScheme = lightColorScheme(
 )
 
 /**
- * Near-square corners, as on the dashboard: a rule-drawn panel, not a stack
- * of pills. Buttons, fields, chips and sheets all take these.
+ * The dashboard's corners: one small radius for buttons, fields and sheets.
  */
 private val RelaixShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(3.dp),
-    medium = RoundedCornerShape(3.dp),
-    large = RoundedCornerShape(4.dp),
-    extraLarge = RoundedCornerShape(4.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(6.dp),
+    extraLarge = RoundedCornerShape(8.dp),
 )
 
 /**

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,6 +78,7 @@ fun JobsScreen(
 ) {
     // Not delegated: null (the ledger has not answered yet) has to smart-cast.
     val jobs = viewModel.recentJobs.collectAsStateWithLifecycle().value
+    val limit by viewModel.jobLimit.collectAsStateWithLifecycle()
     val sims by viewModel.sims.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf(JobFilter.All) }
 
@@ -121,7 +123,7 @@ fun JobsScreen(
             return@LazyColumn
         }
 
-        item { Summary(total = jobs.size, failed = failed) }
+        item { Summary(total = jobs.size, limit = limit, failed = failed) }
 
         // Failures are what an operator opens this screen for, so the filter
         // sits above the list rather than behind a menu.
@@ -160,6 +162,14 @@ fun JobsScreen(
                 }
             }
         }
+
+        if (jobs.size >= limit) {
+            item {
+                OutlinedButton(onClick = viewModel::showOlderJobs, modifier = Modifier.fillMaxWidth()) {
+                    Text("Afficher les messages plus anciens")
+                }
+            }
+        }
     }
 }
 
@@ -168,15 +178,15 @@ fun JobsScreen(
  * scrolling a list to answer it is work the screen should have done.
  */
 @Composable
-private fun Summary(total: Int, failed: Int) {
+private fun Summary(total: Int, limit: Int, failed: Int) {
     val status = LocalStatusColors.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         StatTile(
             label = "Envois récents",
             value = "$total",
             icon = Icons.AutoMirrored.Filled.Message,
-            // The ledger shows at most 50: say so only once it is the cap.
-            hint = if (total >= RECENT_LIMIT) "les $RECENT_LIMIT derniers" else null,
+            // Read page by page: say so only while there may be more.
+            hint = if (total >= limit) "les $limit derniers" else null,
             modifier = Modifier.weight(1f),
         )
         StatTile(
@@ -188,8 +198,6 @@ private fun Summary(total: Int, failed: Int) {
         )
     }
 }
-
-private const val RECENT_LIMIT = 50
 
 @Composable
 private fun JobRow(job: JobRecord, sims: List<Device.SimInfo>) {
@@ -217,7 +225,7 @@ private fun JobRow(job: JobRecord, sims: List<Device.SimInfo>) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                StatusChip(labelFor(job.status), colour)
+                StatusChip(labelFor(job.status), colour, ongoing = !job.status.isTerminal)
             }
 
             Row(
@@ -248,7 +256,7 @@ private fun JobRow(job: JobRecord, sims: List<Device.SimInfo>) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(soft(status.bad, 0.10f), RoundedCornerShape(3.dp))
+                        .background(soft(status.bad, 0.10f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
