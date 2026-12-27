@@ -68,6 +68,10 @@ interface JobDao {
     )
     suspend fun partsSentSince(sinceMillis: Long): Int
 
+    /** Messages out since then, for the home screen's "envoyés aujourd'hui". */
+    @Query("SELECT COUNT(*) FROM jobs WHERE status IN ('SENT', 'DELIVERED') AND completedAtMillis >= :sinceMillis")
+    suspend fun sentSince(sinceMillis: Long): Int
+
     /**
      * The same count broken down per SIM, for `SimHealth.sent_last_hour`: the
      * carrier meters each SIM separately, so the device-wide total above is

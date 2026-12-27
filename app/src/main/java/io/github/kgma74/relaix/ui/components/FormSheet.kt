@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -61,7 +59,7 @@ fun FormSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
     ) {
         Column(
             modifier = Modifier
@@ -82,14 +80,7 @@ fun FormSheet(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = content,
             )
-            action?.let {
-                Button(
-                    onClick = { close(onAction) },
-                    enabled = actionEnabled,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = MaterialTheme.shapes.small,
-                ) { Text(it) }
-            }
+            action?.let { PrimaryButton(it, onClick = { close(onAction) }, enabled = actionEnabled) }
         }
     }
 }
@@ -100,8 +91,7 @@ fun SheetSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleSmall,
         )
         content()
     }

@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 
 // `surface` is the card colour and `background` the page behind it: kept apart
@@ -20,8 +19,8 @@ import androidx.compose.ui.unit.dp
 // `outlineVariant` the hairline of cards and dividers — --input and --border
 // on the dashboard.
 private val DarkColorScheme = darkColorScheme(
-    primary = PetrolDark,
-    onPrimary = OnPetrolDark,
+    primary = ActionDark,
+    onPrimary = OnActionDark,
     primaryContainer = SubtleDark,
     onPrimaryContainer = InkDark,
     secondary = MutedInkDark,
@@ -45,8 +44,8 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = PetrolLight,
-    onPrimary = OnPetrolLight,
+    primary = ActionLight,
+    onPrimary = OnActionLight,
     primaryContainer = SubtleLight,
     onPrimaryContainer = InkLight,
     secondary = MutedInkLight,
@@ -67,15 +66,13 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = BorderLight,
 )
 
-/**
- * The dashboard's corners: one small radius for buttons, fields and sheets.
- */
+/** Buttons and fields 10dp, cards 12dp, the screen and the sheets 18dp. */
 private val RelaixShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(6.dp),
-    extraLarge = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(18.dp),
 )
 
 /**
@@ -95,14 +92,18 @@ val LocalStatusColors = staticCompositionLocalOf {
     StatusColors(ok = StatusOkLight, waiting = StatusWaitingLight, bad = StatusBadLight)
 }
 
-/**
- * An opaque tint of [color] over the card: the background of a status chip or
- * a status banner. Opaque rather than an alpha, so it looks the same whatever
- * sits behind it.
- */
-@Composable
-fun soft(color: Color, amount: Float = 0.10f): Color =
-    color.copy(alpha = amount).compositeOver(MaterialTheme.colorScheme.surface)
+/** The lit screen (Lcd): its own ground and its own inks, readable on it. */
+data class LcdColors(
+    val ground: Color,
+    val ink: Color,
+    val muted: Color,
+    val bad: Color,
+)
+
+private val LcdLight = LcdColors(Color(0xFFDBE3CF), Color(0xFF1F2419), Color(0xFF4D5542), Color(0xFFA3231A))
+private val LcdDark = LcdColors(Color(0xFFB9C2A8), Color(0xFF1F2419), Color(0xFF454C3A), Color(0xFF8F1D14))
+
+val LocalLcdColors = staticCompositionLocalOf { LcdLight }
 
 /**
  * Dynamic colour is deliberately not used. This app is read as an instrument,
@@ -121,7 +122,10 @@ fun RelaixTheme(
         StatusColors(ok = StatusOkLight, waiting = StatusWaitingLight, bad = StatusBadLight)
     }
 
-    CompositionLocalProvider(LocalStatusColors provides statusColors) {
+    CompositionLocalProvider(
+        LocalStatusColors provides statusColors,
+        LocalLcdColors provides if (darkTheme) LcdDark else LcdLight,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

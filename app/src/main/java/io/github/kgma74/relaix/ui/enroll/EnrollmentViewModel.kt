@@ -105,7 +105,7 @@ class EnrollmentViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     error = EnrollmentError(
-                        "Configuration illisible : collez-la telle que le dashboard la copie, ou scannez le QR code.",
+                        "Configuration illisible : collez-la telle que la console la copie, ou scannez le QR code.",
                         failure.message,
                     ),
                 )
@@ -138,15 +138,15 @@ class EnrollmentViewModel @Inject constructor(
         val status = (failure as? StatusException ?: failure.cause as? StatusException)?.status
         val message = when {
             failure is TimeoutCancellationException || status?.code == Status.Code.DEADLINE_EXCEEDED ->
-                "La passerelle ne répond pas. Vérifiez l'adresse du QR code et que ce téléphone peut la joindre."
+                "Le serveur ne répond pas. Vérifiez l'adresse du QR code et que ce téléphone peut le joindre."
             status?.code == Status.Code.UNAVAILABLE ->
                 "Passerelle injoignable. Vérifiez l'adresse du QR code et le réseau de ce téléphone."
             status?.code == Status.Code.PERMISSION_DENIED ->
-                "Code refusé : déjà utilisé, expiré ou invalide. Générez-en un nouveau depuis le dashboard."
+                "Code refusé : déjà utilisé, expiré ou invalide. Affichez-en un nouveau dans la console."
             status?.code == Status.Code.FAILED_PRECONDITION ->
-                "La passerelle n'accepte pas de nouvel appareil pour l'instant."
+                "Le serveur n'accepte pas de nouveau téléphone pour l'instant."
             status?.code == Status.Code.UNIMPLEMENTED ->
-                "L'enrôlement n'est pas activé sur cette passerelle."
+                "Ce serveur ne permet pas de relier un téléphone."
             else -> "L'enrôlement a échoué."
         }
         val detail = status?.description?.takeIf { it.isNotBlank() } ?: failure.message

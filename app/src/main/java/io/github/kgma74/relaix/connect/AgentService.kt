@@ -130,13 +130,13 @@ class AgentService : Service() {
         ConnectionState.Idle -> "Non enrôlé"
         ConnectionState.Connecting -> "Connexion…"
         is ConnectionState.Connected -> when (battery) {
-            BatteryState.STOPPED -> "En pause : batterie presque vide. Branchez le téléphone"
-            BatteryState.LOW -> "En ligne · batterie faible, branchez le téléphone"
-            BatteryState.OK -> "En ligne · battement toutes les ${state.heartbeatSeconds} s"
+            BatteryState.STOPPED -> "En pause, batterie presque vide. Branchez le téléphone"
+            BatteryState.LOW -> "En ligne. Batterie faible, branchez le téléphone"
+            BatteryState.OK -> "En ligne"
         }
         is ConnectionState.Reconnecting ->
             "Reconnexion dans ${state.retryInSeconds} s (${state.reason})"
-        is ConnectionState.Disabled -> "Désactivé depuis le dashboard · nouvel essai toutes les ${state.retryInSeconds} s"
+        is ConnectionState.Disabled -> "En pause, désactivé depuis la console"
         is ConnectionState.Refused -> "Refusé : ${state.reason}"
     }
 
@@ -163,10 +163,10 @@ class AgentService : Service() {
         // every reconnect.
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Connexion à la passerelle",
+            "Connexion au serveur",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Indique si le téléphone est connecté à la passerelle Relaix."
+            description = "Indique si le téléphone est connecté au serveur Relaix."
             setShowBadge(false)
         }
         notificationManager().createNotificationChannel(channel)

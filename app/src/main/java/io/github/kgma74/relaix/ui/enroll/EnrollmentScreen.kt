@@ -8,29 +8,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,18 +37,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kgma74.relaix.ui.components.BrandMark
+import io.github.kgma74.relaix.ui.components.ButtonHeight
 import io.github.kgma74.relaix.ui.components.FormSheet
-import io.github.kgma74.relaix.ui.components.SectionCard
-import io.github.kgma74.relaix.ui.components.Wordmark
-import io.github.kgma74.relaix.ui.theme.PlexMono
+import io.github.kgma74.relaix.ui.components.Lcd
+import io.github.kgma74.relaix.ui.components.LcdMessage
+import io.github.kgma74.relaix.ui.components.Note
+import io.github.kgma74.relaix.ui.components.PagePadding
+import io.github.kgma74.relaix.ui.components.PrimaryButton
+import io.github.kgma74.relaix.ui.components.Relay
+import io.github.kgma74.relaix.ui.components.SecondaryButton
 import io.github.kgma74.relaix.ui.theme.LocalStatusColors
-import io.github.kgma74.relaix.ui.theme.soft
+import io.github.kgma74.relaix.ui.theme.PlexMono
 
 /**
  * First screen a handset ever shows: joining the fleet.
@@ -73,7 +69,6 @@ fun EnrollmentScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val status = LocalStatusColors.current
     var pasting by remember { mutableStateOf(false) }
 
     var cameraGranted by remember {
@@ -104,138 +99,23 @@ fun EnrollmentScreen(
         return
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            // Drawn edge to edge with no Scaffold around it: without the
-            // insets the mark sat under the status bar.
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            // A column a thumb's width on a phone, centred on a tablet or in
-            // landscape rather than stretched across it.
-            .wrapContentWidth()
-            .widthIn(max = 480.dp)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Spacer(Modifier.height(24.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BrandMark(size = 64.dp)
-            Spacer(Modifier.height(8.dp))
-            Wordmark(style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "PASSERELLE SMS — AGENT",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Ce téléphone ne fait pas encore partie d'une flotte. Dans le dashboard, " +
-                    "ouvrez Appareils → Ajouter un téléphone, puis scannez le QR code.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Button(shape = MaterialTheme.shapes.small,
-            onClick = {
-                if (cameraGranted) viewModel.startScanning()
-                else cameraLauncher.launch(Manifest.permission.CAMERA)
-            },
-            // One enrollment at a time: a second scan would spend a new token
-            // while the first call is still out.
-            enabled = !state.isEnrolling,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Icon(Icons.Default.QrCodeScanner, contentDescription = null,
-                modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Scanner le QR code")
-        }
-
-        OutlinedButton(shape = MaterialTheme.shapes.small,
-            onClick = { pasting = true },
-            enabled = !state.isEnrolling,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Coller la configuration")
-        }
-
-        if (cameraRefused && !cameraGranted) {
-            Text(
-                "Caméra refusée : collez la configuration, ou autorisez la caméra " +
-                    "dans les réglages de l'app pour scanner.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        if (state.isEnrolling) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.size(10.dp))
-                Text(
-                    "Enrôlement…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        state.error?.let { error ->
-            SectionCard(color = soft(status.bad, 0.10f), borderColor = soft(status.bad, 0.4f)) {
-                Column(
-                    modifier = Modifier
-                        .padding(14.dp)
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(error.message, color = status.bad, style = MaterialTheme.typography.bodyMedium)
-                    // The raw cause, for whoever reads the server log beside it.
-                    error.detail?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = PlexMono,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    EnrollmentContent(
+        enrolling = state.isEnrolling,
+        error = state.error,
+        cameraRefused = cameraRefused && !cameraGranted,
+        onScan = { if (cameraGranted) viewModel.startScanning() else cameraLauncher.launch(Manifest.permission.CAMERA) },
+        onPaste = { pasting = true },
+        modifier = modifier,
+    )
 
     // What was pasted lives in the view model: a failed enrollment reopens
     // on the same text, only the error to read on the screen behind.
     if (pasting) {
         FormSheet(
             title = "Coller la configuration",
-            subtitle = "Le bouton « Copier la configuration » sous le QR code, ou le champ payload " +
-                "de POST /admin/devices/enroll-token. Les guillemets échappés sont acceptés.",
+            subtitle = "Dans la console, appuyez sur « Copier la configuration » sous le QR code.",
             onDismiss = { pasting = false },
-            action = "Enrôler",
+            action = "Relier",
             actionEnabled = state.canSubmit,
             onAction = {
                 pasting = false
@@ -255,12 +135,88 @@ fun EnrollmentScreen(
             OutlinedTextField(
                 value = state.label,
                 onValueChange = viewModel::onLabelChange,
-                label = { Text("Nom (facultatif)") },
-                placeholder = { Text("téléphone du bureau") },
-                supportingText = { Text("Le nom de ce téléphone dans le dashboard.") },
+                label = { Text("Nom, facultatif") },
+                placeholder = { Text("Téléphone du bureau") },
+                supportingText = { Text("Le nom de ce téléphone dans la console.") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+/** What the phone is about to become, how, and the one button that does it. */
+@Composable
+internal fun EnrollmentContent(
+    enrolling: Boolean,
+    error: EnrollmentError?,
+    cameraRefused: Boolean,
+    onScan: () -> Unit,
+    onPaste: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val status = LocalStatusColors.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            // Edge to edge with no Scaffold around it: the insets are its own.
+            .safeDrawingPadding()
+            .wrapContentWidth()
+            .widthIn(max = 480.dp)
+            .padding(PagePadding),
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(
+                Modifier.padding(start = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BrandMark(size = 30.dp)
+                Text("Relaix", style = MaterialTheme.typography.titleLarge)
+            }
+            Lcd {
+                LcdMessage(
+                    "Reliez ce téléphone",
+                    "Il enverra les SMS de votre compte Relaix avec sa propre carte SIM.",
+                    Modifier.padding(top = 10.dp, bottom = 18.dp),
+                )
+                Relay(jobs = null, reachable = false, ready = true, fault = false)
+            }
+            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Sur votre ordinateur", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Ouvrez la console Relaix, puis Appareils et « Ajouter un téléphone ». Un QR code s'affiche.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (cameraRefused) Note("L'appareil photo est refusé. Autorisez-le dans les réglages d'Android, ou collez la configuration.")
+            error?.let {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(it.message, color = status.bad, style = MaterialTheme.typography.titleMedium)
+                    // The raw cause, for whoever reads the server's log beside it.
+                    it.detail?.let { detail ->
+                        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // One at a time: a second scan would spend a new token while the first is still out.
+            PrimaryButton(if (enrolling) "Liaison en cours" else "Scanner le QR code", onClick = onScan, busy = enrolling)
+            TextButton(onClick = onPaste, enabled = !enrolling, modifier = Modifier.fillMaxWidth().height(ButtonHeight)) {
+                Text("Coller la configuration", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -278,7 +234,7 @@ private fun ScanningView(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .padding(24.dp),
+            .padding(PagePadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -288,11 +244,11 @@ private fun ScanningView(
         ) {
             Text(
                 "Visez le QR code",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                "L'enrôlement démarre dès que le code est lu.",
+                "Le téléphone se relie dès que le code est lu.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -304,17 +260,9 @@ private fun ScanningView(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(MaterialTheme.shapes.large)
                 .semantics { contentDescription = "Aperçu de la caméra" },
         )
-        OutlinedButton(
-            shape = MaterialTheme.shapes.small,
-            onClick = onCancel,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-        ) {
-            Text("Annuler")
-        }
+        SecondaryButton("Annuler", onClick = onCancel)
     }
 }

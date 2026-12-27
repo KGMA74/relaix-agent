@@ -42,46 +42,54 @@ val PlexMono = FontFamily(
 )
 
 /**
- * Typography for an instrument panel rather than a reading app, on the
- * dashboard's scale.
- *
- * Values are heavier than their labels, because the number is what someone is
- * looking for and the label only says which number it is.
+ * Three voices, as on the console: condensed for what is read first, the
+ * regular width for everything else, mono only for numbers and codes.
  */
 val Typography = Typography(
+    // What the screen says.
+    displaySmall = TextStyle(
+        fontFamily = PlexCondensed,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 38.sp,
+        lineHeight = 41.sp,
+        letterSpacing = 0.sp,
+    ),
+    // A page's title.
     headlineMedium = TextStyle(
         fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 29.sp,
-        lineHeight = 35.sp,
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
         letterSpacing = 0.sp,
     ),
-    // Page titles and the connection headline.
+    // A figure to change: an hour.
     headlineSmall = TextStyle(
         fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 25.sp,
-        lineHeight = 31.sp,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
         letterSpacing = 0.sp,
     ),
-    // Stat values: the number someone is looking for.
+    // A sheet's title.
     titleLarge = TextStyle(
         fontFamily = PlexCondensed,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 25.sp,
-        lineHeight = 31.sp,
+        fontSize = 22.sp,
+        lineHeight = 27.sp,
         letterSpacing = 0.sp,
     ),
+    // A row.
     titleMedium = TextStyle(
         fontFamily = PlexSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.1).sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.sp,
     ),
+    // The name of a group of rows.
     titleSmall = TextStyle(
         fontFamily = PlexSans,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
@@ -93,40 +101,41 @@ val Typography = Typography(
         lineHeight = 22.sp,
         letterSpacing = 0.sp,
     ),
+    // What a row adds.
     bodyMedium = TextStyle(
         fontFamily = PlexSans,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = PlexSans,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 17.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         letterSpacing = 0.sp,
     ),
+    // Buttons.
     labelLarge = TextStyle(
         fontFamily = PlexSans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
     ),
     labelMedium = TextStyle(
         fontFamily = PlexSans,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
     ),
-    // Section captions.
     labelSmall = TextStyle(
         fontFamily = PlexSans,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.sp,
     ),
 )

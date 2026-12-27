@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import smsgateway.v1.Device
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 @HiltViewModel
@@ -102,7 +104,8 @@ class StatusViewModel @Inject constructor(
                 connectionManager.heartbeatNow()
             }
             lastReadiness = readiness
-            emit(Snapshot(health, simProvider.sims()))
+            val midnight = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            emit(Snapshot(health, simProvider.sims(), jobDao.sentSince(midnight)))
             delay(REFRESH_MILLIS)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -114,6 +117,14 @@ class StatusViewModel @Inject constructor(
     val sims: StateFlow<List<Device.SimInfo>> = snapshots
         .map { it?.sims.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val sentToday: StateFlow<Int> = snapshots
+        .map { it?.sentToday ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** The rules in force, as the server last sent them. */
+    val policy: StateFlow<Device.DevicePolicy?> = policyStore.policy
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The running version of the app, as the package says. */
     val appVersion: String = UpdateChecker.current(context)
@@ -150,6 +161,7 @@ class StatusViewModel @Inject constructor(
     private data class Snapshot(
         val health: Device.DeviceHealth,
         val sims: List<Device.SimInfo>,
+        val sentToday: Int,
     )
 
     private data class Readiness(

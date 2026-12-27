@@ -12,7 +12,7 @@
     <path
         android:pathData="M30.6,74.8V43.6M77.4,74.8V33.2M30.6,43.6L54,59.2L77.4,33.2"
         android:strokeWidth="6.24"
-        android:strokeColor="#F3F1EC"
+        android:strokeColor="#DBE3CF"
         android:strokeLineCap="square"
         android:strokeLineJoin="miter"
         android:fillColor="#00000000" />

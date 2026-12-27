@@ -125,7 +125,7 @@ class RulesViewModel @Inject constructor(
         _save.value = SaveState.Saving
         viewModelScope.launch {
             if (!connectionManager.updatePolicy(proto)) {
-                _save.value = SaveState.Failed("Pas de connexion à la passerelle : les règles n'ont pas été envoyées.")
+                _save.value = SaveState.Failed("Hors ligne : rien n'a été enregistré. Réessayez une fois connecté.")
                 return@launch
             }
             val echoed = withTimeoutOrNull(SAVE_TIMEOUT_MS) {
@@ -133,7 +133,7 @@ class RulesViewModel @Inject constructor(
             }
             if (echoed == null) {
                 _save.value = SaveState.Failed(
-                    "La passerelle n'a pas confirmé. Si elle a refusé les règles, elle a renvoyé celles en vigueur.",
+                    "Le serveur n'a pas confirmé. Vérifiez vos changements, puis réessayez.",
                 )
                 _dirty.value = false
                 return@launch
